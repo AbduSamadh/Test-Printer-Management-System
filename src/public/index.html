@@ -6,7 +6,7 @@
   <meta name="description" content="Track office printers, supplies, and print jobs in one place." />
   <meta name="color-scheme" content="dark" />
   <title>Printer Management System</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="styles.css" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%96%A8%EF%B8%8F%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
@@ -20,6 +20,18 @@
       <span id="health" class="badge">checking...</span>
     </div>
   </header>
+
+  <div id="demo-banner" class="demo-banner" hidden>
+    <span>
+      <strong>Demo mode.</strong>
+      Data is stored only in this browser.
+      <a href="https://github.com/AbduSamadh/Test-Printer-Management-System#deploy" target="_blank" rel="noopener">
+        Deploy the backend
+      </a>
+      for multi-user persistence.
+    </span>
+    <button id="demo-reset" class="ghost small">Reset demo data</button>
+  </div>
 
   <main>
     <section class="panel">
@@ -50,6 +62,6 @@
   </main>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
-  <script src="/app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

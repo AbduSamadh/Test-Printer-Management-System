@@ -1,16 +1,47 @@
 'use strict';
 
-const api = async (method, path, body) => {
-  const res = await fetch(path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+// ---------------------------------------------------------------------------
+// Backend client. Two implementations share the same shape:
+//   client.request(method, path, body) -> Promise<json | null>
+//   client.isLocal: boolean
+// At startup we probe /api/health. If a real backend answers, use the remote
+// client; otherwise, dynamically import the localStorage-backed stand-in so
+// the same UI works on a static host like GitHub Pages.
+// ---------------------------------------------------------------------------
+
+const remoteClient = {
+  isLocal: false,
+  async request(method, path, body) {
+    const res = await fetch(path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  },
 };
+
+async function detectClient() {
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data && data.status === 'ok' && data.mode !== 'local') return remoteClient;
+    }
+  } catch { /* fall through to local */ }
+  const mod = await import('./local-backend.js');
+  return mod.createLocalClient();
+}
+
+let client = null;
+const api = (method, path, body) => client.request(method, path, body);
+
+// ---------------------------------------------------------------------------
+// DOM helpers
+// ---------------------------------------------------------------------------
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, ...children) => {
@@ -38,7 +69,6 @@ const toast = (msg, kind = 'info') => {
 
 const fmtDate = (s) => {
   if (!s) return '-';
-  // SQLite timestamps are 'YYYY-MM-DD HH:MM:SS' UTC. Treat as UTC.
   const iso = s.includes('T') ? s : s.replace(' ', 'T') + 'Z';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return s;
@@ -52,14 +82,23 @@ const fmtDate = (s) => {
 
 const isLow = (level) => typeof level === 'number' && level < 20;
 
+// ---------------------------------------------------------------------------
+// State + rendering
+// ---------------------------------------------------------------------------
+
 const state = { printers: [], selectedId: null };
 
 async function refreshHealth() {
   const badge = $('#health');
   try {
     const h = await api('GET', '/api/health');
-    badge.textContent = `API: ok (v${h.version || '?'})`;
-    badge.className = 'badge ok';
+    if (h.mode === 'local') {
+      badge.textContent = 'Demo mode';
+      badge.className = 'badge';
+    } else {
+      badge.textContent = `API: ok (v${h.version || '?'})`;
+      badge.className = 'badge ok';
+    }
   } catch {
     badge.textContent = 'API: down';
     badge.className = 'badge bad';
@@ -256,7 +295,26 @@ function jobStatusSelect(job) {
   return sel;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+// ---------------------------------------------------------------------------
+// Bootstrap
+// ---------------------------------------------------------------------------
+
+document.addEventListener('DOMContentLoaded', async () => {
+  client = await detectClient();
+
+  if (client.isLocal) {
+    const banner = $('#demo-banner');
+    if (banner) banner.hidden = false;
+    const reset = $('#demo-reset');
+    if (reset) reset.addEventListener('click', async () => {
+      if (!confirm('Reset all demo data? This will restore the seed printers and jobs.')) return;
+      client.reset();
+      state.selectedId = null;
+      await refreshPrinters();
+      toast('Demo data reset', 'info');
+    });
+  }
+
   $('#toggle-add').addEventListener('click', () => {
     const f = $('#add-form');
     f.hidden = !f.hidden;
@@ -286,5 +344,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   refreshHealth();
   refreshPrinters().catch((e) => toast(e.message, 'error'));
-  setInterval(refreshHealth, 30_000);
+  if (!client.isLocal) setInterval(refreshHealth, 30_000);
 });

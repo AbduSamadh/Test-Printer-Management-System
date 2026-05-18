@@ -213,3 +213,21 @@ th { color: var(--muted); font-weight: 500; font-size: 0.75rem; text-transform: 
 .toast.success { border-left-color: var(--ok); }
 .toast.error { border-left-color: var(--bad); }
 .toast.info { border-left-color: var(--accent); }
+
+/* Demo-mode banner */
+.demo-banner {
+  background: rgba(241, 196, 15, 0.12);
+  border-bottom: 1px solid rgba(241, 196, 15, 0.4);
+  color: #f1c40f;
+  padding: 0.55rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+.demo-banner a { color: inherit; text-decoration: underline; }
+.demo-banner a:hover { color: #fff; }
+@media (max-width: 600px) {
+  .demo-banner { flex-direction: column; align-items: stretch; text-align: center; }
+}
