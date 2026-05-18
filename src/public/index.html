@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Printer Management System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Printer Management System</h1>
+    <span id="health" class="badge">checking...</span>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Printers</h2>
+        <button id="toggle-add">+ Add</button>
+      </div>
+
+      <form id="add-form" hidden>
+        <input name="name" placeholder="Name *" required />
+        <input name="model" placeholder="Model" />
+        <input name="location" placeholder="Location" />
+        <input name="ip_address" placeholder="IP address" />
+        <select name="status">
+          <option value="online">online</option>
+          <option value="offline">offline</option>
+          <option value="maintenance">maintenance</option>
+        </select>
+        <button type="submit">Create</button>
+      </form>
+
+      <ul id="printer-list" class="list"></ul>
+    </section>
+
+    <section class="panel" id="detail">
+      <p class="empty">Select a printer to see details.</p>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
