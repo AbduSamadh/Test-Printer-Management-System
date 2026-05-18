@@ -28,13 +28,37 @@ const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
+const toast = (msg, kind = 'info') => {
+  const root = $('#toasts');
+  const t = el('div', { class: `toast ${kind}` }, msg);
+  root.appendChild(t);
+  setTimeout(() => t.classList.add('show'), 10);
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, 3200);
+};
+
+const fmtDate = (s) => {
+  if (!s) return '-';
+  // SQLite timestamps are 'YYYY-MM-DD HH:MM:SS' UTC. Treat as UTC.
+  const iso = s.includes('T') ? s : s.replace(' ', 'T') + 'Z';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return s;
+  const diff = (Date.now() - d.getTime()) / 1000;
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+  return d.toLocaleDateString();
+};
+
+const isLow = (level) => typeof level === 'number' && level < 20;
+
 const state = { printers: [], selectedId: null };
 
 async function refreshHealth() {
   const badge = $('#health');
   try {
-    await api('GET', '/api/health');
-    badge.textContent = 'API: ok';
+    const h = await api('GET', '/api/health');
+    badge.textContent = `API: ok (v${h.version || '?'})`;
     badge.className = 'badge ok';
   } catch {
     badge.textContent = 'API: down';
@@ -53,6 +77,19 @@ async function refreshPrinters() {
 
 function renderPrinterList() {
   const list = $('#printer-list');
+  const summary = $('#summary');
+
+  const total = state.printers.length;
+  const online = state.printers.filter((p) => p.status === 'online').length;
+  const lowSupply = state.printers.filter((p) => isLow(p.toner_level) || isLow(p.paper_level)).length;
+  summary.replaceChildren(
+    el('span', {}, `${total} printer${total === 1 ? '' : 's'}`),
+    el('span', { class: 'sep' }, '|'),
+    el('span', { class: online === total ? 'ok' : 'warn' }, `${online} online`),
+    el('span', { class: 'sep' }, '|'),
+    el('span', { class: lowSupply ? 'bad' : '' }, `${lowSupply} low`),
+  );
+
   list.replaceChildren(
     ...state.printers.map((p) =>
       el('li', {
@@ -60,7 +97,12 @@ function renderPrinterList() {
         on: { click: () => { state.selectedId = p.id; renderPrinterList(); renderDetail(); } },
       },
         el('div', {},
-          el('div', {}, p.name),
+          el('div', { class: 'name' },
+            p.name,
+            (isLow(p.toner_level) || isLow(p.paper_level))
+              ? el('span', { class: 'pill bad', title: 'Low supply' }, 'LOW')
+              : null,
+          ),
           el('div', { class: 'meta' }, [p.model, p.location].filter(Boolean).join(' - ') || '-'),
         ),
         el('span', { class: `status-${p.status}` }, p.status),
@@ -68,7 +110,7 @@ function renderPrinterList() {
     ),
   );
   if (state.printers.length === 0) {
-    list.appendChild(el('li', { class: 'meta' }, 'No printers yet. Click "+ Add" to create one.'));
+    list.appendChild(el('li', { class: 'meta empty-row' }, 'No printers yet. Click "+ Add" to create one.'));
   }
 }
 
@@ -93,60 +135,62 @@ async function renderDetail() {
   let jobs = [];
   try { jobs = await api('GET', `/api/jobs?printerId=${p.id}`); } catch { /* ignore */ }
 
-  const tonerInput = el('input', { type: 'number', min: 0, max: 100, value: p.toner_level ?? 100, style: 'width:70px' });
-  const paperInput = el('input', { type: 'number', min: 0, max: 100, value: p.paper_level ?? 100, style: 'width:70px' });
-  const supplyErr = el('div', { class: 'error' });
+  const tonerInput = el('input', { type: 'number', min: 0, max: 100, value: p.toner_level ?? 100, style: 'width:80px' });
+  const paperInput = el('input', { type: 'number', min: 0, max: 100, value: p.paper_level ?? 100, style: 'width:80px' });
 
   const docInput = el('input', { name: 'document_name', placeholder: 'Document name *', required: true });
   const ownerInput = el('input', { name: 'owner', placeholder: 'Owner *', required: true });
-  const jobErr = el('div', { class: 'error' });
 
   panel.replaceChildren(
     el('div', { class: 'panel-header' },
-      el('h2', {}, p.name),
+      el('div', {},
+        el('h2', {}, p.name),
+        el('div', { class: 'meta' }, [
+          p.model && `Model: ${p.model}`,
+          p.location && `Location: ${p.location}`,
+          p.ip_address && `IP: ${p.ip_address}`,
+          `Status: ${p.status}`,
+        ].filter(Boolean).join(' | ')),
+      ),
       el('button', {
         class: 'danger',
         on: { click: async () => {
-          if (!confirm(`Delete printer "${p.name}"?`)) return;
-          await api('DELETE', `/api/printers/${p.id}`);
-          state.selectedId = null;
-          await refreshPrinters();
+          if (!confirm(`Delete printer "${p.name}"? Jobs and supplies will be removed.`)) return;
+          try {
+            await api('DELETE', `/api/printers/${p.id}`);
+            state.selectedId = null;
+            await refreshPrinters();
+            toast(`Deleted "${p.name}"`, 'info');
+          } catch (e) { toast(e.message, 'error'); }
         } },
-      }, 'Delete'),
+      }, 'Delete printer'),
     ),
-    el('div', { class: 'meta' }, [
-      p.model && `Model: ${p.model}`,
-      p.location && `Location: ${p.location}`,
-      p.ip_address && `IP: ${p.ip_address}`,
-      `Status: ${p.status}`,
-    ].filter(Boolean).join(' | ')),
 
-    el('h2', { style: 'margin-top:1rem' }, 'Supplies'),
+    el('h3', {}, 'Supplies'),
     el('div', { class: 'bars' }, bar('Toner', p.toner_level), bar('Paper', p.paper_level)),
+    el('div', { class: 'meta' }, `Last updated ${fmtDate(p.supplies_updated_at)}`),
     el('div', { class: 'row' },
       el('label', {}, 'Toner ', tonerInput),
       el('label', {}, 'Paper ', paperInput),
       el('button', {
         class: 'primary',
         on: { click: async () => {
-          supplyErr.textContent = '';
           try {
             await api('PATCH', `/api/supplies/${p.id}`, {
               toner_level: Number(tonerInput.value),
               paper_level: Number(paperInput.value),
             });
             await refreshPrinters();
-          } catch (e) { supplyErr.textContent = e.message; }
+            toast('Supplies updated', 'success');
+          } catch (e) { toast(e.message, 'error'); }
         } },
       }, 'Save supplies'),
     ),
-    supplyErr,
 
-    el('h2', { style: 'margin-top:1rem' }, 'Jobs'),
-    el('form', {
+    el('h3', {}, 'Jobs'),
+    el('form', { class: 'inline-form',
       on: { submit: async (e) => {
         e.preventDefault();
-        jobErr.textContent = '';
         try {
           await api('POST', '/api/jobs', {
             printer_id: p.id,
@@ -155,13 +199,13 @@ async function renderDetail() {
           });
           docInput.value = ''; ownerInput.value = '';
           await renderDetail();
-        } catch (err) { jobErr.textContent = err.message; }
+          toast('Job queued', 'success');
+        } catch (err) { toast(err.message, 'error'); }
       } },
     },
       docInput, ownerInput,
       el('button', { type: 'submit', class: 'primary' }, 'Add job'),
     ),
-    jobErr,
 
     jobs.length === 0
       ? el('p', { class: 'empty' }, 'No jobs for this printer.')
@@ -175,22 +219,29 @@ async function renderDetail() {
             el('th', {}, ''),
           )),
           el('tbody', {}, ...jobs.map((j) => el('tr', {},
-            el('td', {}, String(j.id)),
+            el('td', { class: 'meta' }, `#${j.id}`),
             el('td', {}, j.document_name),
             el('td', {}, j.owner),
             el('td', {}, jobStatusSelect(j)),
-            el('td', { class: 'meta' }, j.created_at),
+            el('td', { class: 'meta', title: j.created_at }, fmtDate(j.created_at)),
             el('td', {}, el('button', {
-              class: 'danger',
-              on: { click: async () => { await api('DELETE', `/api/jobs/${j.id}`); await renderDetail(); } },
-            }, 'X')),
+              class: 'danger small',
+              title: 'Delete job',
+              on: { click: async () => {
+                try {
+                  await api('DELETE', `/api/jobs/${j.id}`);
+                  await renderDetail();
+                  toast('Job deleted', 'info');
+                } catch (e) { toast(e.message, 'error'); }
+              } },
+            }, '×')),
           ))),
         ),
   );
 }
 
 function jobStatusSelect(job) {
-  const sel = el('select', {},
+  const sel = el('select', { class: `status-${job.status}` },
     ...['queued', 'printing', 'completed', 'failed'].map((s) =>
       el('option', { value: s, ...(s === job.status ? { selected: true } : {}) }, s),
     ),
@@ -199,7 +250,8 @@ function jobStatusSelect(job) {
     try {
       await api('PATCH', `/api/jobs/${job.id}`, { status: sel.value });
       await renderDetail();
-    } catch (e) { alert(e.message); }
+      toast(`Job marked ${sel.value}`, 'success');
+    } catch (e) { toast(e.message, 'error'); }
   });
   return sel;
 }
@@ -208,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#toggle-add').addEventListener('click', () => {
     const f = $('#add-form');
     f.hidden = !f.hidden;
+    if (!f.hidden) f.querySelector('input[name="name"]').focus();
   });
 
   $('#add-form').addEventListener('submit', async (e) => {
@@ -221,11 +274,17 @@ document.addEventListener('DOMContentLoaded', () => {
       e.target.hidden = true;
       state.selectedId = created.id;
       await refreshPrinters();
+      toast(`Added "${created.name}"`, 'success');
     } catch (err) {
-      alert(err.message);
+      toast(err.message, 'error');
     }
   });
 
+  $('#refresh').addEventListener('click', async () => {
+    await Promise.all([refreshHealth(), refreshPrinters()]);
+  });
+
   refreshHealth();
-  refreshPrinters().catch((e) => alert(e.message));
+  refreshPrinters().catch((e) => toast(e.message, 'error'));
+  setInterval(refreshHealth, 30_000);
 });

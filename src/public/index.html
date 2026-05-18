@@ -3,20 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Track office printers, supplies, and print jobs in one place." />
+  <meta name="color-scheme" content="dark" />
   <title>Printer Management System</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%96%A8%EF%B8%8F%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
   <header>
-    <h1>Printer Management System</h1>
-    <span id="health" class="badge">checking...</span>
+    <div>
+      <h1>Printer Management System</h1>
+      <div id="summary" class="meta"></div>
+    </div>
+    <div class="header-actions">
+      <button id="refresh" class="ghost" title="Refresh">Refresh</button>
+      <span id="health" class="badge">checking...</span>
+    </div>
   </header>
 
   <main>
     <section class="panel">
       <div class="panel-header">
         <h2>Printers</h2>
-        <button id="toggle-add">+ Add</button>
+        <button id="toggle-add" class="primary">+ Add</button>
       </div>
 
       <form id="add-form" hidden>
@@ -29,7 +38,7 @@
           <option value="offline">offline</option>
           <option value="maintenance">maintenance</option>
         </select>
-        <button type="submit">Create</button>
+        <button type="submit" class="primary">Create</button>
       </form>
 
       <ul id="printer-list" class="list"></ul>
@@ -40,6 +49,7 @@
     </section>
   </main>
 
+  <div id="toasts" class="toasts" aria-live="polite"></div>
   <script src="/app.js"></script>
 </body>
 </html>
