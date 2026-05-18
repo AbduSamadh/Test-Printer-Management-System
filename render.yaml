@@ -1,0 +1,25 @@
+# Render Blueprint: one-click deploy for the Printer Management System.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: printer-management-system
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci
+    startCommand: node src/server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20.11.1
+      - key: DB_PATH
+        value: /var/data/printers.sqlite
+      - key: SEED_DEMO_DATA
+        value: "true"
+    disk:
+      name: printer-data
+      mountPath: /var/data
+      sizeGB: 1

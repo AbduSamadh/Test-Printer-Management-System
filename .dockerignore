@@ -1,0 +1,14 @@
+.git
+.gitignore
+.kiro
+node_modules
+data
+*.sqlite
+*.sqlite-journal
+.env
+.DS_Store
+npm-debug.log
+README.md
+Dockerfile
+.dockerignore
+render.yaml
